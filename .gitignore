@@ -1,0 +1,9 @@
+# Never commit secrets
+.env
+.env.local
+secrets/
+db/
+logs/
+data/
+telemetry/
+*.key

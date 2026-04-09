@@ -1,0 +1,22 @@
+[Unit]
+Description=Paperclip AI Orchestration (api-agents)
+After=network.target tailscaled.service
+Wants=tailscaled.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi
+Environment=PNPM_HOME=/home/pi/.local/share/pnpm
+Environment=PATH=/home/pi/.local/share/pnpm:/home/pi/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PAPERCLIP_INSTANCE_ID=api-agents
+EnvironmentFile=/home/pi/.paperclip/instances/api-agents/.env
+EnvironmentFile=-/home/pi/.paperclip/instances/api-agents/.env.local
+ExecStart=/home/pi/.local/share/pnpm/paperclipai run --instance=api-agents
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
