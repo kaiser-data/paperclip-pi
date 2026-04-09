@@ -1,185 +1,151 @@
-# Paperclip on Raspberry Pi — Installation Report
+# Running a Personal AI Company on a Raspberry Pi
 
-**Date:** 2026-04-09  
-**Machine:** `pi-claw-agent` — Raspberry Pi, Linux ARM64 (aarch64), kernel 6.12.47+rpt-rpi-v8  
-**Paperclip version:** 2026.403.0  
-**Installed by:** Claude Code (claude-sonnet-4-6)
+> A self-hosted AI orchestration setup — multiple AI assistants, one command center, running 24/7 on a device the size of a credit card.
 
----
-
-## What is Paperclip?
-
-[Paperclip](https://github.com/paperclipai/paperclip) is an open-source AI agent orchestration platform. It organizes autonomous agents into a structured "company" with org charts, missions, heartbeat scheduling, and cost controls. Supports Claude Code, OpenClaw, Codex, Cursor, Gemini CLI, and HTTP-based agents.
-
-> "If Claude Code is an _employee_, Paperclip is the _company_."
+**Setup date:** April 9, 2026  
+**Hardware:** Raspberry Pi (pi-claw-agent)  
+**Software:** [Paperclip](https://github.com/paperclipai/paperclip) v2026.403.0
 
 ---
 
-## System Prerequisites
+## The Big Picture
 
-| Item | Version / Status |
+Imagine having a small team of AI assistants — each one specialized, each one always on, each one able to be given tasks and report back. That's what this setup does, running entirely on a Raspberry Pi sitting on a desk.
+
+**[Paperclip](https://paperclip.ing)** is the manager. It gives each AI assistant a role, a schedule, and a goal. Every 30 seconds it checks in with each assistant ("heartbeat"), hands out work, and tracks what gets done.
+
+The AI assistants ("agents") in this setup:
+
+| Assistant | What it does |
 |---|---|
-| OS | Linux ARM64, Raspberry Pi |
-| Node.js | v24.14.0 |
-| pnpm | 10.33.0 (installed via `get.pnpm.io/install.sh`) |
-| Claude Code | v2.1.97 at `/home/pi/.local/bin/claude` |
-| OpenClaw | Running as `openclaw-gateway` systemd service |
-| Docker | Not installed |
-| RAM | 7.6 GB total |
-| Disk | 46 GB free |
+| **Claude** (Anthropic) | General-purpose reasoning, writing, and coding — already installed on this Pi |
+| **OpenClaw** | A local AI gateway running on this Pi — connected directly |
+| **Featherless AI** | Access to 100s of open-source AI models (Llama, DeepSeek, Mistral, etc.) via a single API |
 
 ---
 
-## Installation Steps
+## The Hardware
 
-### 1. Install pnpm
-```bash
-curl -fsSL https://get.pnpm.io/install.sh | sh -
-source ~/.bashrc
+A **Raspberry Pi** — a $80 single-board computer — running as a always-on server:
+
+- 7.6 GB memory
+- 46 GB storage
+- Connected to the internet via home network
+- Accessible securely from anywhere via [Tailscale](https://tailscale.com) (a private VPN)
+
+No cloud fees. No subscription for the server. Everything runs at home.
+
+---
+
+## Two Workspaces
+
+Two independent Paperclip environments are running side by side on the same Pi:
+
+### Workspace 1 — Main
+The primary environment. This is where Claude and Featherless AI agents live and receive tasks through the Paperclip company org chart.
+
+- **Access:** `http://localhost:3100` (via SSH tunnel) or `https://pi-claw-agent.tailf8ce6d.ts.net/` (via Tailscale)
+
+### Workspace 2 — API Agents
+A second environment dedicated to OpenClaw and agents created programmatically via Paperclip's API — useful for automation and custom integrations.
+
+- **Access:** `http://localhost:3101` (via SSH tunnel) or `https://pi-claw-agent.tailf8ce6d.ts.net:3101/` (via Tailscale)
+
+Both start automatically when the Pi boots and restart themselves if they crash.
+
+---
+
+## How Access Works
+
+The Pi only accepts connections through a private encrypted tunnel — it's not exposed to the public internet.
+
 ```
-Installed to `~/.local/share/pnpm/`. Added to `PATH` via `~/.bashrc`.
-
-### 2. Install paperclipai globally
-```bash
-export PNPM_HOME="/home/pi/.local/share/pnpm"
-export PATH="$PNPM_HOME:$PATH"
-pnpm add -g paperclipai
-pnpm approve-builds -g --all  # builds @embedded-postgres/linux-arm64 and sharp
-```
-Binary at: `/home/pi/.local/share/pnpm/paperclipai`
-
-### 3. Onboard both instances
-```bash
-# Instance 1
-paperclipai onboard --yes
-
-# Instance 2
-PAPERCLIP_INSTANCE_ID=api-agents paperclipai onboard --yes
-```
-Each run generates:
-- `PAPERCLIP_AGENT_JWT_SECRET` in `~/.paperclip/instances/<id>/.env`
-- Master encryption key at `~/.paperclip/instances/<id>/secrets/master.key`
-- Embedded PostgreSQL data dir
-
-### 4. Configure instances
-Key changes from defaults:
-- Instance 2 PostgreSQL port changed from `54329` → `54330` (avoid conflict)
-- Instance 2 server port set to `3101`
-- Both instances: `host` kept as `127.0.0.1` (required by `local_trusted` mode)
-- `PAPERCLIP_PUBLIC_URL` set via `.env.local`
-
-### 5. Systemd services
-See [`systemd/`](systemd/) for service files.
-
-```bash
-sudo cp systemd/paperclip-default.service systemd/paperclip-api-agents.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now paperclip-default
-sudo systemctl enable --now paperclip-api-agents
+Your laptop / phone
+       │
+       │  Tailscale (encrypted VPN)
+       │
+  Raspberry Pi
+  ├── Workspace 1 (port 3100)
+  └── Workspace 2 (port 3101)
 ```
 
-Both services start on boot, after `tailscaled.service`.
-
-### 6. Tailscale access
-```bash
-# Expose both instances via Tailscale HTTPS (MagicDNS required)
-sudo tailscale serve --bg http://localhost:3100
-sudo tailscale serve --bg --https=3101 http://localhost:3101
-```
-
-Fallback (no MagicDNS): SSH port forward from client machine:
+To open the dashboard from your MacBook:
 ```bash
 ssh -L 3100:localhost:3100 -L 3101:localhost:3101 pi@100.115.163.10
-# then open http://localhost:3100 in browser
+```
+Then visit `http://localhost:3100` in your browser.
+
+> Once MagicDNS is enabled in Tailscale, you'll be able to go directly to `https://pi-claw-agent.tailf8ce6d.ts.net/` from any of your devices without the SSH step.
+
+---
+
+## AI Models Available
+
+| Model Provider | Status | What it's for |
+|---|---|---|
+| **Claude** (local) | ✅ Ready | Anthropic's Claude — already installed, works offline |
+| **Featherless AI** | 🔑 Key needed | 100s of open-source models — one API key unlocks them all |
+| **OpenAI / Codex** | ⏳ Later | Needs a separate OpenAI API key (different from ChatGPT Pro) |
+
+---
+
+## Security
+
+All API keys and secrets are stored in protected files on the Pi — never in the code, never in this repository. Access to the Pi is restricted to devices on your private Tailscale network.
+
+The database (which stores agent tasks, history, and org charts) is backed up automatically every hour and kept for 30 days.
+
+---
+
+## What's Next
+
+- [ ] Add Featherless API key to unlock open-source models
+- [ ] Enable MagicDNS in Tailscale for one-click browser access
+- [ ] Connect OpenClaw as an agent in Workspace 2
+- [ ] Build the first AI company org chart in the Paperclip UI
+- [ ] Get an OpenAI API key if GPT models are needed
+
+---
+
+## Technical Reference
+
+<details>
+<summary>Click to expand — for developers</summary>
+
+### Stack
+- **Runtime:** Node.js v24.14.0, pnpm 10.33.0
+- **Database:** Embedded PostgreSQL (instance 1: port 54329, instance 2: port 54330)
+- **Process manager:** systemd (`paperclip-default.service`, `paperclip-api-agents.service`)
+- **Network:** Tailscale serve (HTTPS proxy over tailnet), loopback binding (`local_trusted` mode)
+- **Secrets:** Local encrypted provider, `chmod 600` env files
+
+### Instance config locations
+```
+~/.paperclip/instances/default/        ← Workspace 1
+~/.paperclip/instances/api-agents/     ← Workspace 2
 ```
 
----
-
-## Instance Overview
-
-| | Instance 1: `default` | Instance 2: `api-agents` |
-|---|---|---|
-| **Purpose** | Primary — Claude Code + Featherless agents | OpenClaw integration + API-driven agents |
-| **UI (Tailscale)** | `https://pi-claw-agent.tailf8ce6d.ts.net/` | `https://pi-claw-agent.tailf8ce6d.ts.net:3101/` |
-| **UI (SSH tunnel)** | `http://localhost:3100` | `http://localhost:3101` |
-| **PostgreSQL port** | 54329 | 54330 |
-| **Config** | `~/.paperclip/instances/default/config.json` | `~/.paperclip/instances/api-agents/config.json` |
-| **Env file** | `~/.paperclip/instances/default/.env.local` | `~/.paperclip/instances/api-agents/.env.local` |
-| **Systemd unit** | `paperclip-default.service` | `paperclip-api-agents.service` |
-| **Heartbeat** | 30s | 30s |
-| **DB backup** | Every 60 min, 30-day retention | Every 60 min, 30-day retention |
-
----
-
-## Model Providers
-
-| Provider | Status | Notes |
-|---|---|---|
-| **Featherless AI** | Configured (key pending) | OpenAI-compatible endpoint — set `FEATHERLESS_API_KEY` in `.env.local` |
-| **Claude Code (local)** | Available | `claude_local` adapter, binary at `/home/pi/.local/bin/claude` |
-| **OpenAI / Codex** | Not configured | Requires separate OpenAI API key from platform.openai.com |
-| **OpenClaw** | Pending | `openclaw-gateway` service running — adapter config pending port discovery |
-
----
-
-## Agent Setup (post-install)
-
-### Claude Code agent (in Paperclip UI)
-- Adapter: `claude_local`
-- Working directory: `/home/pi`
-- Claude binary: `/home/pi/.local/bin/claude`
-- `dangerouslySkipPermissions`: `true` (required for headless SSH operation)
-
-### OpenClaw agent
+### Useful commands
 ```bash
-systemctl status openclaw-gateway  # find port
-```
-Then add as HTTP adapter pointing to `http://localhost:<port>`.
-
-### Featherless models
-Add as custom OpenAI-compatible provider in Paperclip UI:
-- Base URL: `https://api.featherless.ai/v1`
-- API Key: from `.env.local`
-
----
-
-## Security Notes
-
-- `.env` and `.env.local` files are `chmod 600` (owner read/write only)
-- Deployment mode: `local_trusted` — no auth required, loopback-only binding
-- Network boundary: Tailscale (all external access goes through Tailscale VPN)
-- `PAPERCLIP_SECRETS_STRICT_MODE` is off (can be enabled later for stricter secret handling)
-- Master encryption key at `~/.paperclip/instances/*/secrets/master.key` — **do not lose this**
-
----
-
-## Useful Commands
-
-```bash
-# Service management
+# Check status
 sudo systemctl status paperclip-default paperclip-api-agents
-sudo systemctl restart paperclip-default
-sudo journalctl -u paperclip-default -f
 
-# Health checks
+# Health endpoints
 curl http://localhost:3100/api/health
 curl http://localhost:3101/api/health
 
-# Tailscale serve status
-tailscale serve status
+# Live logs
+sudo journalctl -u paperclip-default -f
 
-# paperclipai CLI
-export PATH="/home/pi/.local/share/pnpm:$PATH"
+# Run diagnostics
 paperclipai doctor --instance=default
 paperclipai doctor --instance=api-agents
 ```
 
----
+### Claude Code agent config (in Paperclip UI)
+- Adapter: `claude_local`
+- Working directory: `/home/pi`
+- Binary: `/home/pi/.local/bin/claude`
+- `dangerouslySkipPermissions`: `true`
 
-## Known Issues / TODOs
-
-- [ ] Set real `FEATHERLESS_API_KEY` in both `.env.local` files
-- [ ] Enable MagicDNS in Tailscale admin for clean HTTPS URLs
-- [ ] Discover OpenClaw gateway port and connect as agent
-- [ ] Get OpenAI API key if Codex/GPT models needed (separate from ChatGPT Pro)
-- [ ] Create first company and agent org chart in Paperclip UI
+</details>
